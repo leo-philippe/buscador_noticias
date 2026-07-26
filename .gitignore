@@ -1,0 +1,29 @@
+# Ambiente virtual
+venv/
+.venv/
+env/
+
+# Saídas geradas (Excel diário + cache de Trends)
+noticias/
+
+# Cache Python
+__pycache__/
+*.pyc
+*.pyo
+*.pyd
+
+# Cache HuggingFace (modelo NLI baixado localmente)
+.cache/
+
+# IDEs
+.vscode/
+.idea/
+*.code-workspace
+
+# OS
+.DS_Store
+Thumbs.db
+
+# Variáveis de ambiente
+.env
+*.env
