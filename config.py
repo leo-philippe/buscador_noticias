@@ -42,6 +42,9 @@ TEMAS_ENEM: Dict[str, List[str]] = {
         "medicamento", "doença infecciosa", "sarampo", "tuberculose",
         "hiv", "aids", "zika", "chikungunya", "malária", "cobertura vacinal",
         "sistema de saúde", "atenção básica", "leito hospitalar",
+        "pediatra", "médico", "enfermeiro", "plantão", "internação",
+        "pronto-socorro", "pronto atendimento", "cirurgia", "diagnóstico",
+        "influenza", "gripe", "doença", "tratamento médico", "saúde da família",
     ],
     "Alimentação": [
         "fome", "desnutrição", "segurança alimentar", "insegurança alimentar",
@@ -75,6 +78,7 @@ TEMAS_ENEM: Dict[str, List[str]] = {
         "lgbtqia", "lgbt", "gay", "lésbica", "trans", "transgênero",
         "homossexual", "homofobia", "transfobia", "identidade de gênero",
         "casamento igualitário", "direitos lgbt", "parada lgbtqia",
+        "orgulho", "parada do orgulho", "diversidade sexual",
     ],
     "Pessoas com Deficiência": [
         "deficiência", "pessoa com deficiência", "pcd", "acessibilidade",
@@ -123,6 +127,8 @@ TEMAS_ENEM: Dict[str, List[str]] = {
         "tráfico de drogas", "milícia", "desarmamento", "armas de fogo",
         "violência policial", "abordagem policial", "feminicídio violência",
         "chacina", "massacre", "crime organizado",
+        "violência sexual", "tiroteio", "baleado", "atirador", "mortos",
+        "ataque armado", "morte violenta",
     ],
     "Direitos da Criança e do Adolescente": [
         "trabalho infantil", "abuso infantil", "exploração de criança",
@@ -137,6 +143,8 @@ TEMAS_ENEM: Dict[str, List[str]] = {
         "diversidade cultural", "sincretismo", "capoeira", "literatura brasileira",
         "arte brasileira", "regionalismo", "memória histórica", "museu",
         "língua portuguesa", "manifestação cultural", "tradição popular",
+        "patrimônio", "religioso", "religiosidade", "santo", "arte",
+        "identidade brasileira", "tradição cultural",
     ],
 }
 

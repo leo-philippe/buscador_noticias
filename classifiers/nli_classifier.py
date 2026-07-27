@@ -12,10 +12,28 @@ _CANDIDATE_LABELS = list(TEMA_NLI_LABELS.values())
 _pipeline  = None
 BATCH_SIZE = 16
 
+_kw_re_cache: Dict[str, re.Pattern] = {}
+
 
 def _normalize(text: str) -> str:
     text = unicodedata.normalize("NFD", text.lower())
     return re.sub(r"[̀-ͯ]", "", text)
+
+
+def _kw_in_text(kw_norm: str, text_norm: str) -> bool:
+    """
+    Match keyword contra texto normalizado.
+    Frases (com espaço): substring simples.
+    Palavras únicas: match de palavra inteira para evitar que 'ia', 'sus', 'cop'
+    batam em substrings de palavras aleatórias ('principal', 'jesus', 'corpo').
+    """
+    if " " in kw_norm:
+        return kw_norm in text_norm
+    if kw_norm not in _kw_re_cache:
+        _kw_re_cache[kw_norm] = re.compile(
+            r"(?<![a-z])" + re.escape(kw_norm) + r"(?![a-z])"
+        )
+    return bool(_kw_re_cache[kw_norm].search(text_norm))
 
 
 def _has_theme_keyword(article: Dict, tema: str) -> bool:
@@ -30,7 +48,7 @@ def _has_theme_keyword(article: Dict, tema: str) -> bool:
     if not keywords:
         return True
     text_norm = _normalize(f"{article['titulo']} {article['resumo']}")
-    return any(_normalize(kw) in text_norm for kw in keywords)
+    return any(_kw_in_text(_normalize(kw), text_norm) for kw in keywords)
 
 
 def _get_pipeline():
@@ -95,10 +113,29 @@ def _stage1_batch(clf, articles: List[Dict], console=None) -> List[Dict]:
     return candidates
 
 
+def _best_keyword_tema(article: Dict) -> str | None:
+    """
+    Retorna o tema ENEM com mais keywords encontradas no título+resumo do artigo.
+    Retorna None se nenhum tema tiver sequer 1 keyword.
+    Usado quando o tema predito pelo Stage 1 falha no sanity check.
+    """
+    if article.get("fonte") in ENGLISH_SOURCES:
+        return None  # artigos em inglês não usam keyword fallback
+    text_norm = _normalize(f"{article['titulo']} {article['resumo']}")
+    best_tema, best_count = None, 0
+    for candidate_tema, keywords in TEMAS_ENEM.items():
+        count = sum(1 for kw in keywords if _kw_in_text(_normalize(kw), text_norm))
+        if count > best_count:
+            best_count, best_tema = count, candidate_tema
+    return best_tema if best_count > 0 else None
+
+
 def _stage2_validate(clf, candidates: List[Dict], console=None) -> None:
     """
     Estágio 2 — duas camadas de validação por artigo:
-      Camada A (sanity check): ao menos 1 keyword do tema no texto → rejeita direto se nenhuma
+      Camada A (sanity check): ao menos 1 keyword do tema no texto.
+        Se o tema predito falha, busca o melhor tema alternativo por keyword.
+        Só rejeita se NENHUM tema tiver keyword match.
       Camada B (NLI binário): usa TEMA_VALIDATION_LABELS (mais específico que Stage 1)
                                threshold: NLI_VALIDATION_THRESHOLD (0.62)
     Modifica os artigos in-place.
@@ -111,10 +148,15 @@ def _stage2_validate(clf, candidates: List[Dict], console=None) -> None:
 
         # ── Camada A: keyword sanity check ────────────────────────────────────
         if not _has_theme_keyword(article, tema):
-            article["tema_enem"] = "Fora do Escopo"
-            article["score_ml"]  = round(score * 100, 1)
-            rejected_kw += 1
-            continue
+            # Tema predito não tem keyword match — tenta encontrar alternativa
+            alt = _best_keyword_tema(article)
+            if alt is None:
+                article["tema_enem"] = "Fora do Escopo"
+                article["score_ml"]  = round(score * 100, 1)
+                rejected_kw += 1
+                continue
+            # Redireciona para o tema com maior cobertura de keywords
+            tema = alt
 
         # ── Camada B: NLI binário com label específico ─────────────────────────
         val_label = TEMA_VALIDATION_LABELS.get(tema, article["_s1_desc"])
