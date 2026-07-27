@@ -53,34 +53,47 @@ Na primeira execução o modelo NLI (~278 MB) é baixado automaticamente do Hugg
 
 ---
 
-## Arquitetura — Fluxo das 6 fases
+## Arquitetura — Fluxo das 8 fases
 
 ```
-Fase 1: Coleta
+Fase 1: Google Trends (antes da coleta)
+   Consulta os 23 temas no Google Trends Brasil
+   Cache diário em noticias/trends_cache.json
+   Se o Google bloquear (429), ranking só por ML nesse dia
+
+Fase 2: Coleta
    RSS (11 fontes) + The Guardian API + Nexo Jornal sitemap
    → ~200–300 artigos brutos
 
-Fase 2: Filtro por keywords
-   Rejeita esportes, entretenimento e mercado financeiro
-   → ~150–200 artigos relevantes
+Fase 3: Blocklist
+   Rejeita esportes, entretenimento e mercado financeiro via keywords
+   Todos os demais seguem para o NLI (sem filtro por tema nesta etapa)
+   → ~150–220 artigos
 
-Fase 3: Classificação ML (NLI zero-shot)
-   Modelo: MoritzLaurer/mDeBERTa-v3-base-mnli-xnli (~278 MB)
-   Threshold: 0.38 (38% de confiança mínima)
+Fase 4: Classificação ML 2 estágios (NLI zero-shot)
+   Modelo: MoritzLaurer/mDeBERTa-v3-base-mnli-xnli (~278 MB, GPU ou CPU)
+   Estágio 1 — argmax sobre 23 temas, threshold 0.30
+   Estágio 2 — validação binária por artigo:
+     · Camada A: keyword sanity check (pelo menos 1 keyword do tema no texto)
+     · Camada B: NLI binário com label mais específico, threshold 0.62
    → Cada artigo recebe: tema_enem + score_ml (0–100%)
 
-Fase 4: Google Trends
-   Consulta os 23 temas no Google Trends Brasil
-   Cache diário em noticias/trends_cache.json
-   → Cada artigo recebe: score_trends (0–100)
+Fase 4.5: Enriquecimento de fallbacks
+   Pega os 10 melhores "Fora do Escopo" por score_ml
+   Busca o conteúdo completo de cada URL (~1200 chars)
+   Re-classifica com o texto enriquecido pelo mesmo pipeline 2-estágios
+   → Artigos que ganham tema saem do fallback
 
-Fase 5: Excel
+Fase 5: Aplica scores de Trends
    Score Final = ML × 0.6 + Trends × 0.4
-   Gera noticias/noticias_YYYY-MM-DD.xlsx (sobrescreve se já existir)
+   Se Trends indisponível: Score Final = ML (peso total)
 
-Fase 6: Top 5 no terminal
+Fase 6: Excel
+   Gera noticias/noticias_YYYY-MM-DD.xlsx com abas Relevantes + Todas
+
+Fase 7: Top 5 no terminal
    Exibe os 5 melhores por Score Final
-   Se < 5 artigos ENEM, preenche com os melhores "Fora do Escopo"
+   Se < 5 artigos ENEM, preenche com os melhores "Fora do Escopo" (⚠)
 ```
 
 ---
@@ -89,18 +102,19 @@ Fase 6: Top 5 no terminal
 
 ```
 buscar-noticia/
-├── buscar_noticias.py          # Ponto de entrada — orquestra as 6 fases
+├── buscar_noticias.py          # Ponto de entrada — orquestra as 8 fases
 ├── config.py                   # TODAS as configurações (edite aqui)
 ├── requirements.txt
 │
 ├── collectors/
 │   ├── rss_collector.py        # Coleta RSS das 11 fontes
 │   ├── guardian_api.py         # The Guardian API (chave gratuita "test")
-│   └── nexo_sitemap.py         # Nexo Jornal via sitemap XML
+│   ├── nexo_sitemap.py         # Nexo Jornal via sitemap XML
+│   └── article_fetcher.py      # Busca conteúdo completo de URLs (Fase 4.5)
 │
 ├── classifiers/
-│   ├── keyword_filter.py       # Pré-filtro: blocklist + keywords dos temas
-│   └── nli_classifier.py       # Classificação NLI zero-shot (GPU/CPU)
+│   ├── keyword_filter.py       # Pré-filtro: blocklist
+│   └── nli_classifier.py       # Classificação NLI 2-estágios (GPU/CPU)
 │
 ├── trending/
 │   └── google_trends.py        # Score de tendência + cache diário
