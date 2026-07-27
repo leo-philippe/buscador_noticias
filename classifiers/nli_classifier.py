@@ -154,11 +154,16 @@ def _stage2_validate(clf, candidates: List[Dict], console=None) -> None:
 def classify(articles: List[Dict], console=None) -> List[Dict]:
     """
     Classificação em 2 estágios:
-      Estágio 1 (batch)      → argmax sobre 23 temas, threshold 0.35
+      Estágio 1 (batch)      → argmax sobre 23 temas, threshold 0.30
       Estágio 2 (individual) → keyword sanity check + NLI binário específico, threshold 0.62
     Só recebe tema ENEM quem passa nos dois estágios.
     """
+    import torch
     clf = _get_pipeline()
+
+    if console:
+        device_label = "GPU — CUDA" if torch.cuda.is_available() else "CPU — sem GPU (processamento mais lento)"
+        console.print(f"  [dim]Dispositivo: {device_label}[/]")
 
     candidates = _stage1_batch(clf, articles, console)
 
@@ -169,5 +174,85 @@ def classify(articles: List[Dict], console=None) -> List[Dict]:
         article.pop("_s1_tema",  None)
         article.pop("_s1_score", None)
         article.pop("_s1_desc",  None)
+
+    return articles
+
+
+def enrich_fallbacks(articles: List[Dict], console=None, top_n: int = 10) -> List[Dict]:
+    """
+    Fase 4.5 — tenta reclassificar os melhores artigos "Fora do Escopo" buscando
+    o conteúdo completo da URL e repassando pelo NLI com texto mais rico (~1200 chars).
+    Processa apenas os top_n artigos com maior score_ml que ainda estão fora do escopo.
+    """
+    from collectors.article_fetcher import fetch_article_text
+
+    fora       = [a for a in articles if a.get("tema_enem") == "Fora do Escopo"]
+    candidates = sorted(fora, key=lambda a: a.get("score_ml", 0), reverse=True)[:top_n]
+
+    if not candidates:
+        return articles
+
+    clf          = _get_pipeline()
+    enriched     = 0
+    sem_conteudo = 0
+
+    for article in candidates:
+        url       = article.get("link", "")
+        full_text = fetch_article_text(url)
+
+        if not full_text or len(full_text) < 200:
+            sem_conteudo += 1
+            continue
+
+        text_nli = f"{article['titulo']}. {full_text[:1200]}"
+
+        # Stage 1 com texto completo
+        try:
+            result    = clf(text_nli, candidate_labels=_CANDIDATE_LABELS)
+            top_desc  = result["labels"][0]
+            top_score = result["scores"][0]
+            top_label = _DESC_TO_THEME.get(top_desc, top_desc)
+        except Exception:
+            sem_conteudo += 1
+            continue
+
+        if top_score < NLI_THRESHOLD:
+            sem_conteudo += 1
+            continue
+
+        # Keyword sanity check — usa o texto completo baixado (não só title+resumo)
+        if article.get("fonte") not in ENGLISH_SOURCES:
+            keywords  = TEMAS_ENEM.get(top_label, [])
+            text_norm = _normalize(text_nli)
+            if keywords and not any(_normalize(kw) in text_norm for kw in keywords):
+                sem_conteudo += 1
+                continue
+
+        # Stage 2: validação binária com label específico
+        val_label = TEMA_VALIDATION_LABELS.get(top_label, top_desc)
+        try:
+            val_res   = clf(
+                text_nli,
+                candidate_labels=[val_label, "outro assunto não relacionado"],
+                hypothesis_template="Este texto é sobre {}.",
+            )
+            val_score = (
+                val_res["scores"][0]
+                if val_res["labels"][0] == val_label
+                else val_res["scores"][1]
+            )
+        except Exception:
+            val_score = 0.0
+
+        if val_score >= NLI_VALIDATION_THRESHOLD:
+            article["tema_enem"] = top_label
+            article["score_ml"]  = round(top_score * 100, 1)
+            enriched += 1
+        else:
+            sem_conteudo += 1
+
+    if console:
+        msg = f"{enriched} reclassificados" if enriched else "nenhum reclassificado"
+        console.print(f"  [dim]Enriquecimento — {msg} | {sem_conteudo} fora do escopo ENEM mesmo com conteúdo completo[/]")
 
     return articles

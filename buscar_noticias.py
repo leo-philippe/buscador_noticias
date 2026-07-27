@@ -9,13 +9,14 @@ Saídas:
     - Top 5 do dia exibido no terminal
 
 Fluxo:
-    Fase 1 → Google Trends (busca antes da coleta — falha cedo, rankeia só por ML)
-    Fase 2 → Coleta de notícias (RSS + Guardian API + Nexo)
-    Fase 3 → Blocklist (descarta esportes, entretenimento, mercado financeiro)
-    Fase 4 → Classificação NLI em 23 temas (todos os artigos não-bloqueados)
-    Fase 5 → Aplica scores de Trends aos artigos classificados
-    Fase 6 → Gera Excel diário
-    Fase 7 → Exibe Top 5 no terminal
+    Fase 1   → Google Trends (busca antes da coleta — falha cedo, rankeia só por ML)
+    Fase 2   → Coleta de notícias (RSS + Guardian API + Nexo)
+    Fase 3   → Blocklist (descarta esportes, entretenimento, mercado financeiro)
+    Fase 4   → Classificação NLI em 23 temas (todos os artigos não-bloqueados)
+    Fase 4.5 → Enriquecimento: busca o artigo completo dos melhores fallbacks e tenta reclassificar
+    Fase 5   → Aplica scores de Trends aos artigos classificados
+    Fase 6   → Gera Excel diário
+    Fase 7   → Exibe Top 5 no terminal
 """
 
 import sys
@@ -75,12 +76,24 @@ def main() -> None:
     console.print("[bold]Fase 4[/] Classificação ML zero-shot (NLI) em 23 temas...")
     console.print("[dim]  Na primeira execução, o modelo (~278 MB) será baixado agora.[/]\n")
 
-    from classifiers.nli_classifier import classify
+    from classifiers.nli_classifier import classify, enrich_fallbacks
     classified = classify(relevant, console)
 
     in_scope = [a for a in classified if a.get("tema_enem") not in ("Fora do Escopo", "Erro", None, "")]
     console.print(f"\n[green]✓[/] {len(in_scope)} artigos classificados nos temas ENEM "
                   f"| {len(classified) - len(in_scope)} fora do escopo\n")
+
+    # ── Fase 4.5: Enriquecimento dos melhores fallbacks ───────────────────────
+    console.print("[bold]Fase 4.5[/] Buscando conteúdo completo dos melhores fallbacks...")
+
+    classified = enrich_fallbacks(classified, console, top_n=10)
+
+    in_scope_after = [a for a in classified if a.get("tema_enem") not in ("Fora do Escopo", "Erro", None, "")]
+    novos = len(in_scope_after) - len(in_scope)
+    if novos > 0:
+        console.print(f"[green]✓[/] +{novos} artigos reclassificados → total {len(in_scope_after)} no escopo ENEM\n")
+    else:
+        console.print(f"[green]✓[/] Nenhum novo artigo reclassificado\n")
 
     all_articles = classified + discarded
 
