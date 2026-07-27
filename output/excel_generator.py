@@ -93,7 +93,7 @@ def _write_sheet(ws, articles: List[Dict], only_relevant: bool) -> None:
     row  = 2
     for article in articles:
         tema = article.get("tema_enem") or ""
-        if only_relevant and tema in ("Fora do Escopo", "Erro", ""):
+        if only_relevant and tema in ("Erro", ""):
             continue
 
         rank += 1

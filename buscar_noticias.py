@@ -76,24 +76,10 @@ def main() -> None:
     console.print("[bold]Fase 4[/] Classificação ML zero-shot (NLI) em 23 temas...")
     console.print("[dim]  Na primeira execução, o modelo (~278 MB) será baixado agora.[/]\n")
 
-    from classifiers.nli_classifier import classify, enrich_fallbacks
+    from classifiers.nli_classifier import classify
     classified = classify(relevant, console)
 
-    in_scope = [a for a in classified if a.get("tema_enem") not in ("Fora do Escopo", "Erro", None, "")]
-    console.print(f"\n[green]✓[/] {len(in_scope)} artigos classificados nos temas ENEM "
-                  f"| {len(classified) - len(in_scope)} fora do escopo\n")
-
-    # ── Fase 4.5: Enriquecimento dos melhores fallbacks ───────────────────────
-    console.print("[bold]Fase 4.5[/] Buscando conteúdo completo dos melhores fallbacks...")
-
-    classified = enrich_fallbacks(classified, console, top_n=10)
-
-    in_scope_after = [a for a in classified if a.get("tema_enem") not in ("Fora do Escopo", "Erro", None, "")]
-    novos = len(in_scope_after) - len(in_scope)
-    if novos > 0:
-        console.print(f"[green]✓[/] +{novos} artigos reclassificados → total {len(in_scope_after)} no escopo ENEM\n")
-    else:
-        console.print(f"[green]✓[/] Nenhum novo artigo reclassificado\n")
+    console.print(f"\n[green]✓[/] {len(classified)} artigos classificados nos 23 temas ENEM\n")
 
     all_articles = classified + discarded
 

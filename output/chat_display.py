@@ -37,26 +37,10 @@ def _deduplicate(articles: List[Dict]) -> List[Dict]:
 
 
 def display_top(articles: List[Dict]) -> None:
-    # Artigos com tema ENEM confirmado
-    enem = [
-        a for a in articles
-        if a.get("tema_enem") not in (None, "Fora do Escopo", "Erro", "")
-    ]
-    enem = _deduplicate(enem)
-    top = sorted(enem, key=lambda a: a.get("score_final", 0), reverse=True)[:TOP_N]
-
-    # Fallback: preenche com os melhores "Fora do Escopo" se houver menos que TOP_N
-    if len(top) < TOP_N:
-        fora = [
-            a for a in articles
-            if a.get("tema_enem") in ("Fora do Escopo", "") and a.get("score_ml", 0) > 0
-        ]
-        fora = _deduplicate(fora)
-        # Remove duplicatas em relação ao top já selecionado
-        top_links = {a.get("link","").split("?")[0] for a in top}
-        fora = [a for a in fora if a.get("link","").split("?")[0] not in top_links]
-        fora_sorted = sorted(fora, key=lambda a: a.get("score_ml", 0), reverse=True)
-        top += fora_sorted[: TOP_N - len(top)]
+    # Todos os artigos classificados, sem excluir "Fora do Escopo"
+    classified = [a for a in articles if a.get("tema_enem") not in (None, "Erro", "")]
+    classified = _deduplicate(classified)
+    top = sorted(classified, key=lambda a: a.get("score_final", 0), reverse=True)[:TOP_N]
 
     today = datetime.now().strftime("%d/%m/%Y")
     console.print()
@@ -75,28 +59,19 @@ def display_top(articles: List[Dict]) -> None:
         titulo      = article.get("titulo", "")
         fonte       = article.get("fonte", "")
         link        = article.get("link", "")
-
-        is_fallback = tema in ("Fora do Escopo", "", None)
-
-        if is_fallback:
-            color     = "dim"
-            tema_show = "⚠ Tema não identificado"
-        else:
-            color     = _score_color(score_final)
-            tema_show = tema
+        color       = _score_color(score_final)
 
         body = Text()
         body.append(f"{titulo}\n", style="bold white")
         body.append(f"  📰 {fonte}", style="dim white")
         body.append("   🏷  ", style="dim")
-        body.append(f"{tema_show}\n", style="cyan" if not is_fallback else "yellow")
+        body.append(f"{tema}\n", style="cyan")
         body.append(f"  ML: ", style="dim")
         body.append(f"{score_ml:.0f}%", style="white")
         body.append("   Trends: ", style="dim")
         body.append(f"{score_tr}/100", style="white")
-        if not is_fallback:
-            body.append("   Score final: ", style="dim")
-            body.append(f"{score_final:.0f}", style=f"bold {color}")
+        body.append("   Score final: ", style="dim")
+        body.append(f"{score_final:.0f}", style=f"bold {color}")
         body.append(f"\n  🔗 {link}", style="blue")
 
         console.print(Panel(
