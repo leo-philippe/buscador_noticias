@@ -167,7 +167,8 @@ GUARDIAN_API_KEY = "test"  # Free dev key — register at open-platform.theguard
 
 # NLI model — multilingual, ~278MB, no API needed
 NLI_MODEL = "MoritzLaurer/mDeBERTa-v3-base-mnli-xnli"
-NLI_THRESHOLD = 0.38  # Mínimo para considerar artigo relevante (0.38 = boa precisão/cobertura)
+NLI_THRESHOLD = 0.35            # Estágio 1: threshold do argmax sobre os 23 temas
+NLI_VALIDATION_THRESHOLD = 0.62 # Estágio 2: threshold da validação binária (mais exigente)
 
 TRENDS_GEO = "BR"
 TRENDS_TIMEFRAME = "now 7-d"
@@ -223,6 +224,34 @@ TEMA_NLI_LABELS: Dict[str, str] = {
     "Violência / Segurança Pública":        "violência urbana, segurança pública, sistema prisional e crime organizado no Brasil",
     "Direitos da Criança e do Adolescente": "trabalho infantil, abuso e exploração de crianças, ECA e proteção da infância",
     "Cultura e Identidade Brasileira":      "patrimônio histórico, arte brasileira, folclore, tradições culturais e diversidade cultural do Brasil",
+}
+
+# Labels mais específicos para validação no Estágio 2 — mais discriminativos que TEMA_NLI_LABELS
+# Objetivo: exigir menção explícita ao conceito central do tema
+TEMA_VALIDATION_LABELS: Dict[str, str] = {
+    "Meio Ambiente / Clima":                "aquecimento global, desmatamento, queimadas, poluição ou crise climática",
+    "Tecnologia e Sociedade":               "inteligência artificial, automação, redes sociais ou impacto da tecnologia na vida das pessoas",
+    "Fake News / Desinformação":            "notícias falsas, desinformação, checagem de fatos ou manipulação de informação",
+    "Privacidade de Dados":                 "dados pessoais, LGPD, vazamento de dados ou vigilância digital",
+    "Exclusão Digital":                     "falta de acesso à internet, inclusão digital ou desigualdade tecnológica",
+    "Saúde Mental":                         "saúde mental, depressão, ansiedade, suicídio ou sofrimento psicológico",
+    "Saúde Pública / SUS":                  "saúde pública, SUS, vacinação, epidemia ou acesso a serviços de saúde",
+    "Alimentação":                          "fome, insegurança alimentar, desnutrição ou alimentação saudável",
+    "Desigualdade Social":                  "desigualdade social, pobreza, distribuição de renda ou exclusão social no Brasil",
+    "Questão Racial":                       "racismo, discriminação racial, violência contra negros ou desigualdade racial no Brasil",
+    "Direitos das Mulheres":                "violência contra a mulher, feminicídio, machismo ou direitos femininos",
+    "Povos Indígenas":                      "povos indígenas, demarcação de terras, Funai ou direitos de comunidades originárias",
+    "População LGBTQIA+":                   "homofobia, transfobia, discriminação ou violência contra pessoas LGBT",
+    "Pessoas com Deficiência":              "deficiência física ou mental, acessibilidade, inclusão de pessoas com deficiência",
+    "Idosos":                               "idosos, terceira idade, envelhecimento da população ou violência contra idosos",
+    "Educação":                             "educação pública, ensino, escola, evasão escolar ou analfabetismo no Brasil",
+    "Trabalho / Economia":                  "desemprego, precarização do trabalho, direitos trabalhistas ou informalidade",
+    "Democracia / Cidadania":               "democracia, eleições, direitos políticos, golpe ou autoritarismo",
+    "Mobilidade Urbana / Moradia":          "transporte público, moradia popular, habitação social ou urbanismo",
+    "Migração / Refugiados":                "refugiados, imigração, xenofobia ou fluxo de migrantes",
+    "Violência / Segurança Pública":        "violência urbana, crime, segurança pública, homicídio ou sistema prisional",
+    "Direitos da Criança e do Adolescente": "criança, adolescente, trabalho infantil, abuso de menores ou ECA",
+    "Cultura e Identidade Brasileira":      "arte brasileira, folclore, patrimônio cultural, tradição popular ou identidade cultural",
 }
 
 ML_WEIGHT = 0.6

@@ -28,12 +28,7 @@ def _save_cache(scores: Dict[str, int]) -> None:
     _CACHE_FILE.write_text(json.dumps(data, ensure_ascii=False, indent=2), encoding="utf-8")
 
 
-def _fetch_trends_scores(console=None) -> Dict[str, int]:  # noqa: C901
-    """
-    Returns a dict mapping each ENEM theme to its Google Trends score (0-100).
-    Queries in batches of 5 to respect pytrends limits.
-    Falls back to 0 for any theme that fails.
-    """
+def _fetch_from_google(console=None) -> Dict[str, int]:
     try:
         from pytrends.request import TrendReq
     except ImportError:
@@ -41,7 +36,6 @@ def _fetch_trends_scores(console=None) -> Dict[str, int]:  # noqa: C901
             console.print("  [yellow]! pytrends não instalado — Trends score = 0[/]")
         return {}
 
-    # Minimal TrendReq — avoid unsupported params in some versions
     try:
         pytrends = TrendReq(hl="pt-BR", tz=180, timeout=(10, 30))
     except Exception as e:
@@ -53,18 +47,15 @@ def _fetch_trends_scores(console=None) -> Dict[str, int]:  # noqa: C901
     themes = list(TEMA_TRENDS_QUERY.items())
 
     for i in range(0, len(themes), 5):
-        batch = themes[i : i + 5]
+        batch = themes[i: i + 5]
         terms = [term for _, term in batch]
-
         try:
             pytrends.build_payload(terms, timeframe=TRENDS_TIMEFRAME, geo=TRENDS_GEO)
             df = pytrends.interest_over_time()
-
             if df is not None and not df.empty:
                 df = df.drop(columns=["isPartial"], errors="ignore")
                 for name, term in batch:
                     if term in df.columns:
-                        # Replace False (from pytrends fillna) with 0, then take max
                         series = df[term].replace(False, 0)
                         try:
                             scores[name] = int(series.max())
@@ -75,12 +66,10 @@ def _fetch_trends_scores(console=None) -> Dict[str, int]:  # noqa: C901
             else:
                 for name, _ in batch:
                     scores[name] = 0
-
-            time.sleep(20)  # Evitar 429 — Google limita requisições consecutivas
-
+            time.sleep(20)
         except Exception as e:
             if console:
-                console.print(f"  [yellow]! Trends batch {i//5 + 1}: {type(e).__name__}: {e}[/]")
+                console.print(f"  [yellow]! Trends batch {i // 5 + 1}: {type(e).__name__}: {e}[/]")
             for name, _ in batch:
                 scores[name] = 0
             time.sleep(5)
@@ -88,32 +77,58 @@ def _fetch_trends_scores(console=None) -> Dict[str, int]:  # noqa: C901
     return scores
 
 
-def score_articles(articles: List[Dict], console=None) -> List[Dict]:
+def get_trends(console=None) -> Dict[str, int]:
+    """
+    Fase 1 — busca os scores de tendência para os 23 temas ANTES da coleta.
+    Retorna dict {tema: score 0-100}. Usa cache diário se disponível.
+    Se o Google bloquear (429), retorna dict com zeros e rankeia só pelo ML.
+    """
     cached = _load_cache()
     if cached:
         if console:
             console.print("  [dim]Cache do dia encontrado — pulando consulta ao Google[/]")
-        trends = cached
-    else:
-        trends = _fetch_trends_scores(console)
-        if trends and any(v > 0 for v in trends.values()):
-            _save_cache(trends)
-            if console:
-                console.print("  [dim]Scores salvos em cache para o dia[/]")
-        elif not trends or all(v == 0 for v in trends.values()):
-            if console:
-                console.print("  [yellow]Trends indisponível hoje — sem cache (tentará amanhã)[/]")
+        return cached
 
-    if not trends:
+    if console:
+        console.print("  [dim]Consultando Google Trends para os 23 temas...[/]")
+
+    trends = _fetch_from_google(console)
+
+    if trends and any(v > 0 for v in trends.values()):
+        _save_cache(trends)
         if console:
-            console.print("  [yellow]Google Trends indisponível — scores definidos como 0[/]")
+            console.print("  [dim]Scores salvos em cache para o dia[/]")
+    else:
+        if console:
+            console.print("  [yellow]  Trends indisponível (429 ou sem dados) — ranking só por ML hoje[/]")
+
+    return trends
+
+
+def apply_scores(articles: List[Dict], trends: Dict[str, int], console=None) -> List[Dict]:
+    """
+    Fase 5 — aplica os scores de Trends já obtidos na Fase 1 a cada artigo.
+    Se trends estiver vazio, score_final = score_ml (ML com peso total).
+    """
+    trends_disponivel = bool(trends and any(v > 0 for v in trends.values()))
+
+    ml_w  = ML_WEIGHT     if trends_disponivel else 1.0
+    tr_w  = TRENDS_WEIGHT if trends_disponivel else 0.0
 
     for article in articles:
         tema = article.get("tema_enem") or ""
         article["score_trends"] = trends.get(tema, 0)
-
         ml_norm = article.get("score_ml", 0.0) / 100.0
-        tr_norm = article.get("score_trends", 0) / 100.0
-        article["score_final"] = round((ml_norm * ML_WEIGHT + tr_norm * TRENDS_WEIGHT) * 100, 1)
+        tr_norm = article["score_trends"] / 100.0
+        article["score_final"] = round((ml_norm * ml_w + tr_norm * tr_w) * 100, 1)
+
+    if console and not trends_disponivel:
+        console.print("  [dim]Score final calculado usando somente ML (Trends indisponível)[/]")
 
     return articles
+
+
+# Mantém compatibilidade com código legado
+def score_articles(articles: List[Dict], console=None) -> List[Dict]:
+    trends = get_trends(console)
+    return apply_scores(articles, trends, console)

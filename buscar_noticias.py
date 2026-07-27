@@ -1,14 +1,21 @@
 """
-buscar-noticia — Agregador de notícias para os 20 temas do ENEM
+buscar-noticia — Agregador de notícias para os 23 temas do ENEM
 
 Uso:
-    python buscar_noticias.py
+    py buscar_noticias.py
 
 Saídas:
-    - noticias/noticias_YYYY-MM-DD_HH-MM.xlsx  (aba Relevantes + aba Todas)
+    - noticias/noticias_YYYY-MM-DD.xlsx  (aba Relevantes + aba Todas)
     - Top 5 do dia exibido no terminal
 
-Primeira execução: o modelo NLI (~278 MB) é baixado automaticamente via HuggingFace.
+Fluxo:
+    Fase 1 → Google Trends (busca antes da coleta — falha cedo, rankeia só por ML)
+    Fase 2 → Coleta de notícias (RSS + Guardian API + Nexo)
+    Fase 3 → Blocklist (descarta esportes, entretenimento, mercado financeiro)
+    Fase 4 → Classificação NLI em 23 temas (todos os artigos não-bloqueados)
+    Fase 5 → Aplica scores de Trends aos artigos classificados
+    Fase 6 → Gera Excel diário
+    Fase 7 → Exibe Top 5 no terminal
 """
 
 import sys
@@ -26,66 +33,77 @@ def main() -> None:
     console.print(Rule("[bold blue]buscar-noticia[/] — Agregador ENEM"))
     console.print()
 
-    # ── Fase 1: Coleta ────────────────────────────────────────────────────────
-    console.print("[bold]Fase 1[/] Coletando notícias das fontes...")
+    # ── Fase 1: Google Trends ─────────────────────────────────────────────────
+    console.print("[bold]Fase 1[/] Consultando Google Trends (BR)...")
 
-    from collectors.rss_collector  import collect_rss
-    from collectors.guardian_api   import collect_guardian
-    from collectors.nexo_sitemap   import collect_nexo
+    from trending.google_trends import get_trends, apply_scores
+    trends = get_trends(console)
+
+    tem_trends = bool(trends and any(v > 0 for v in trends.values()))
+    top_tema   = max(trends, key=trends.get) if tem_trends else None
+    if tem_trends and top_tema:
+        console.print(f"  [dim]Tema mais buscado hoje: [cyan]{top_tema}[/] ({trends[top_tema]}/100)[/]")
+    console.print(f"[green]✓[/] Trends {'obtidos' if tem_trends else 'indisponíveis — ranking só por ML'}\n")
+
+    # ── Fase 2: Coleta ────────────────────────────────────────────────────────
+    console.print("[bold]Fase 2[/] Coletando notícias das fontes...")
+
+    from collectors.rss_collector import collect_rss
+    from collectors.guardian_api  import collect_guardian
+    from collectors.nexo_sitemap  import collect_nexo
 
     articles = []
     articles += collect_rss(console)
     articles += collect_guardian(console)
     articles += collect_nexo(console)
 
-    console.print(f"[green]✓[/] {len(articles)} artigos coletados no total\n")
+    console.print(f"[green]✓[/] {len(articles)} artigos coletados\n")
 
-    # ── Fase 2: Pré-filtro ────────────────────────────────────────────────────
-    console.print("[bold]Fase 2[/] Filtro por keywords dos 20 temas...")
+    # ── Fase 3: Blocklist ─────────────────────────────────────────────────────
+    console.print("[bold]Fase 3[/] Blocklist (esportes / entretenimento / mercado)...")
 
     from classifiers.keyword_filter import keyword_filter
     relevant, discarded = keyword_filter(articles)
 
-    console.print(f"[green]✓[/] {len(relevant)} artigos passaram | {len(discarded)} descartados\n")
+    console.print(f"[green]✓[/] {len(relevant)} artigos seguem para NLI | {len(discarded)} bloqueados\n")
 
     if not relevant:
-        console.print("[red]Nenhum artigo passou o filtro — encerrando.[/]")
+        console.print("[red]Nenhum artigo passou a blocklist — encerrando.[/]")
         sys.exit(0)
 
-    # ── Fase 3: Classificação NLI ─────────────────────────────────────────────
-    console.print("[bold]Fase 3[/] Classificação ML zero-shot (NLI)...")
+    # ── Fase 4: Classificação NLI ─────────────────────────────────────────────
+    console.print("[bold]Fase 4[/] Classificação ML zero-shot (NLI) em 23 temas...")
     console.print("[dim]  Na primeira execução, o modelo (~278 MB) será baixado agora.[/]\n")
 
     from classifiers.nli_classifier import classify
     classified = classify(relevant, console)
 
-    in_scope = [a for a in classified if a.get("tema_enem") not in ("Fora do Escopo", "Erro")]
-    console.print(f"\n[green]✓[/] {len(in_scope)} artigos classificados nos temas ENEM\n")
+    in_scope = [a for a in classified if a.get("tema_enem") not in ("Fora do Escopo", "Erro", None, "")]
+    console.print(f"\n[green]✓[/] {len(in_scope)} artigos classificados nos temas ENEM "
+                  f"| {len(classified) - len(in_scope)} fora do escopo\n")
 
-    # Reattach discarded articles (with empty ML scores) for the "Todas" tab
     all_articles = classified + discarded
 
-    # ── Fase 4: Google Trends ─────────────────────────────────────────────────
-    console.print("[bold]Fase 4[/] Consultando Google Trends (BR)...")
+    # ── Fase 5: Aplica Trends ─────────────────────────────────────────────────
+    console.print("[bold]Fase 5[/] Aplicando scores de Trends aos artigos...")
 
-    from trending.google_trends import score_articles
-    all_articles = score_articles(all_articles, console)
+    all_articles = apply_scores(all_articles, trends, console)
 
-    console.print("[green]✓[/] Scores de tendência calculados\n")
+    console.print("[green]✓[/] Score final calculado\n")
 
-    # ── Fase 5: Excel ─────────────────────────────────────────────────────────
-    console.print("[bold]Fase 5[/] Gerando arquivo Excel...")
+    # ── Fase 6: Excel ─────────────────────────────────────────────────────────
+    console.print("[bold]Fase 6[/] Gerando arquivo Excel...")
 
     from output.excel_generator import generate
     excel_path = generate(all_articles)
 
     console.print(f"[green]✓[/] Salvo em [bold]{excel_path}[/]\n")
 
-    # ── Fase 6: Top 10 no chat ────────────────────────────────────────────────
-    console.print("[bold]Fase 6[/] Exibindo Top 5 do dia")
+    # ── Fase 7: Top 5 ─────────────────────────────────────────────────────────
+    console.print("[bold]Fase 7[/] Top 5 do dia")
 
-    from output.chat_display import display_top10
-    display_top10(all_articles)
+    from output.chat_display import display_top
+    display_top(all_articles)
 
     elapsed = round(time.time() - start)
     mins, secs = divmod(elapsed, 60)
