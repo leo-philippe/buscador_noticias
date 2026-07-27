@@ -167,7 +167,7 @@ GUARDIAN_API_KEY = "test"  # Free dev key — register at open-platform.theguard
 
 # NLI model — multilingual, ~278MB, no API needed
 NLI_MODEL = "MoritzLaurer/mDeBERTa-v3-base-mnli-xnli"
-NLI_THRESHOLD = 0.35            # Estágio 1: threshold do argmax sobre os 23 temas
+NLI_THRESHOLD = 0.30            # Estágio 1: threshold do argmax sobre os 23 temas
 NLI_VALIDATION_THRESHOLD = 0.62 # Estágio 2: threshold da validação binária (mais exigente)
 
 TRENDS_GEO = "BR"
@@ -214,7 +214,7 @@ TEMA_NLI_LABELS: Dict[str, str] = {
     "Direitos das Mulheres":                "violência doméstica, feminicídio, machismo e direitos das mulheres",
     "Povos Indígenas":                      "direitos dos povos indígenas e demarcação de terras indígenas no Brasil",
     "População LGBTQIA+":                   "homofobia, transfobia, discriminação e violência contra pessoas LGBTQIA+",
-    "Pessoas com Deficiência":              "inclusão e acessibilidade para pessoas com deficiência física ou mental",
+    "Pessoas com Deficiência":              "acessibilidade e inclusão de pessoas com deficiência física, sensorial ou motora",
     "Idosos":                               "violência e direitos dos idosos, envelhecimento da população e previdência social",
     "Educação":                             "educação pública brasileira, analfabetismo, evasão escolar e professores",
     "Trabalho / Economia":                  "desemprego, precarização do trabalho, trabalho escravo e direitos trabalhistas",
@@ -242,7 +242,7 @@ TEMA_VALIDATION_LABELS: Dict[str, str] = {
     "Direitos das Mulheres":                "violência contra a mulher, feminicídio, machismo ou direitos femininos",
     "Povos Indígenas":                      "povos indígenas, demarcação de terras, Funai ou direitos de comunidades originárias",
     "População LGBTQIA+":                   "homofobia, transfobia, discriminação ou violência contra pessoas LGBT",
-    "Pessoas com Deficiência":              "deficiência física ou mental, acessibilidade, inclusão de pessoas com deficiência",
+    "Pessoas com Deficiência":              "deficiência física, sensorial ou motora, cadeirante, acessibilidade e inclusão de PcD",
     "Idosos":                               "idosos, terceira idade, envelhecimento da população ou violência contra idosos",
     "Educação":                             "educação pública, ensino, escola, evasão escolar ou analfabetismo no Brasil",
     "Trabalho / Economia":                  "desemprego, precarização do trabalho, direitos trabalhistas ou informalidade",

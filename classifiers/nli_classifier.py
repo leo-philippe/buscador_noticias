@@ -3,7 +3,7 @@ import re
 from typing import List, Dict
 from config import (
     NLI_MODEL, NLI_THRESHOLD, NLI_VALIDATION_THRESHOLD,
-    TEMA_NLI_LABELS, TEMA_VALIDATION_LABELS, TEMAS_ENEM,
+    TEMA_NLI_LABELS, TEMA_VALIDATION_LABELS, TEMAS_ENEM, ENGLISH_SOURCES,
 )
 
 _DESC_TO_THEME    = {v: k for k, v in TEMA_NLI_LABELS.items()}
@@ -21,11 +21,14 @@ def _normalize(text: str) -> str:
 def _has_theme_keyword(article: Dict, tema: str) -> bool:
     """
     Sanity check: ao menos 1 keyword do tema deve aparecer no título+resumo.
-    Impede que artigos sem conexão semântica real passem pelo NLI.
+    Artigos em inglês (BBC News, Al Jazeera, Guardian) pulam esse check —
+    as keywords estão em português e não casariam mesmo para artigos legítimos.
     """
+    if article.get("fonte") in ENGLISH_SOURCES:
+        return True  # NLI já valida; não dá para checar keywords em PT num texto EN
     keywords = TEMAS_ENEM.get(tema, [])
     if not keywords:
-        return True  # tema sem keywords definidas → não bloqueia
+        return True
     text_norm = _normalize(f"{article['titulo']} {article['resumo']}")
     return any(_normalize(kw) in text_norm for kw in keywords)
 
